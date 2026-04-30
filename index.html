@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0f1a">
+<title>EV Charge Log</title>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Kanit', sans-serif; background: linear-gradient(145deg, #0a0f1a 0%, #0d1526 40%, #111b2e 100%); color: #e2e8f0; min-height: 100vh; -webkit-tap-highlight-color: transparent; }
+input, select, textarea, button { font-family: 'Kanit', sans-serif; }
+.card { background: linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; }
+.btn-primary { background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%); color: #fff; border: none; border-radius: 12px; padding: 12px 24px; font-weight: 500; cursor: pointer; font-size: 15px; }
+.btn-ghost { background: rgba(255,255,255,0.05); color: #94a3b8; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 8px 16px; cursor: pointer; font-size: 13px; }
+.btn-ghost.active { background: rgba(34,197,94,0.15); color: #22c55e; border-color: rgba(34,197,94,0.3); }
+.input-field { width: 100%; padding: 12px 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; color: #e2e8f0; font-size: 15px; outline: none; }
+.input-field:focus { border-color: #22c55e; }
+.input-field::placeholder { color: #475569; }
+.tab { padding: 10px 20px; cursor: pointer; color: #64748b; font-size: 14px; font-weight: 500; border-bottom: 2px solid transparent; }
+.tab.active { color: #22c55e; border-bottom-color: #22c55e; }
+.overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
+.modal { background: linear-gradient(145deg, #1a2332 0%, #141e2e 100%); border: 1px solid rgba(255,255,255,0.1); border-radius: 24px 24px 0 0; padding: 28px 24px 40px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; animation: slideUp 0.3s ease-out; }
+@keyframes slideUp { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+.fade-in { animation: fadeIn 0.4s ease-out; }
+.log-row { padding: 16px; border-bottom: 1px solid rgba(255,255,255,0.05); cursor: pointer; }
+.log-row:last-child { border-bottom: none; }
+.bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding-top: 8px; }
+.bar { flex: 1; border-radius: 4px 4px 0 0; min-height: 2px; transition: height 0.5s ease-out; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div id="app" style="max-width:500px;margin:0 auto;padding-bottom:80px;">
+  <!-- Header -->
+  <div style="padding:20px 20px 0">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;color:#fff">⚡ EV Charge Log</h1>
+        <p style="font-size:13px;color:#64748b;margin-top:2px">BYD Dolphin Extended Range</p>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button onclick="openSettings()" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:16px">⚙️</button>
+        <button class="btn-primary" onclick="openForm()" style="padding:10px 18px;font-size:14px">+ บันทึก</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:0;border-bottom:1px solid rgba(255,255,255,0.08);margin-top:16px" id="tabs">
+      <div class="tab active" onclick="switchView('dashboard')">แดชบอร์ด</div>
+      <div class="tab" onclick="switchView('history')">ประวัติ</div>
+      <div class="tab" onclick="switchView('monthly')">รายเดือน</div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div style="padding:16px 20px 8px" id="filters"></div>
+
+  <!-- Content -->
+  <div style="padding:8px 20px" id="content"></div>
+</div>
+
+<!-- Form Modal -->
+<div id="formModal" class="overlay hidden" onclick="closeForm()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px">
+      <h2 style="font-size:18px;font-weight:600;color:#fff" id="formTitle">⚡ บันทึกการชาร์จ</h2>
+      <button onclick="closeForm()" style="background:none;border:none;color:#64748b;font-size:24px;cursor:pointer">×</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">วันที่</label>
+        <input type="date" class="input-field" id="fDate">
+      </div>
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">ประเภทการชาร์จ</label>
+        <div style="display:flex;gap:10px">
+          <button id="btnHome" onclick="setChargeType('home')" style="flex:1;padding:12px;border-radius:12px;cursor:pointer;font-size:14px;font-weight:500;font-family:Kanit">🏠 ชาร์จบ้าน</button>
+          <button id="btnDC" onclick="setChargeType('dc')" style="flex:1;padding:12px;border-radius:12px;cursor:pointer;font-size:14px;font-weight:500;font-family:Kanit">⚡ DC สาธารณะ</button>
+        </div>
+      </div>
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">เลขไมล์ (กม.)</label>
+        <input type="number" class="input-field" id="fMileage" placeholder="เช่น 15230">
+      </div>
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">ไฟฟ้าที่ชาร์จ (kWh)</label>
+        <input type="number" class="input-field" id="fKwh" placeholder="เช่น 35.5" step="0.1">
+      </div>
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">ค่าชาร์จ (บาท)</label>
+        <input type="number" class="input-field" id="fCost" placeholder="เช่น 160" step="0.01">
+      </div>
+      <div style="background:rgba(255,255,255,0.03);border-radius:12px;padding:16px;border:1px solid rgba(255,255,255,0.06)">
+        <p style="font-size:13px;color:#94a3b8;margin-bottom:12px">🔋 % แบตเตอรี่ (ไม่บังคับ)</p>
+        <div style="display:flex;gap:12px">
+          <div style="flex:1">
+            <label style="font-size:12px;color:#64748b;margin-bottom:6px;display:block">% หลังชาร์จครั้งก่อน</label>
+            <input type="number" class="input-field" id="fBatAfter" placeholder="เช่น 100" min="0" max="100">
+          </div>
+          <div style="flex:1">
+            <label style="font-size:12px;color:#64748b;margin-bottom:6px;display:block">% ก่อนชาร์จครั้งนี้</label>
+            <input type="number" class="input-field" id="fBatBefore" placeholder="เช่น 15" min="0" max="100">
+          </div>
+        </div>
+        <p style="font-size:13px;color:#f59e0b;margin-top:8px;text-align:center" id="batDrop"></p>
+      </div>
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">หมายเหตุ (ไม่บังคับ)</label>
+        <input type="text" class="input-field" id="fNote" placeholder="เช่น ชาร์จที่ปั๊ม PTT">
+      </div>
+      <button class="btn-primary" onclick="submitForm()" style="width:100%;padding:14px;font-size:16px;margin-top:8px" id="submitBtn">⚡ บันทึกการชาร์จ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="overlay hidden" onclick="closeSettings()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px">
+      <h2 style="font-size:18px;font-weight:600;color:#fff">⚙️ ตั้งค่า</h2>
+      <button onclick="closeSettings()" style="background:none;border:none;color:#64748b;font-size:24px;cursor:pointer">×</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <p style="font-size:13px;color:#94a3b8">⛽ ค่าเปรียบเทียบรถน้ำมัน</p>
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">ราคาน้ำมัน (บาท/ลิตร)</label>
+        <input type="number" class="input-field" id="sFuel" value="39">
+      </div>
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">อัตราสิ้นเปลืองรถน้ำมัน (กม./ลิตร)</label>
+        <input type="number" class="input-field" id="sKmL" value="19">
+      </div>
+      <div>
+        <label style="font-size:13px;color:#94a3b8;margin-bottom:6px;display:block">ความจุแบตเตอรี่ (kWh)</label>
+        <input type="number" class="input-field" id="sBat" value="60.48">
+      </div>
+      <button class="btn-primary" onclick="saveSettings()" style="width:100%;padding:14px;font-size:16px;margin-top:8px">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Export Modal -->
+<div id="exportModal" class="overlay hidden" onclick="closeExport()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <h2 style="font-size:18px;font-weight:600;color:#fff">📊 ส่งออกข้อมูล</h2>
+      <button onclick="closeExport()" style="background:none;border:none;color:#64748b;font-size:24px;cursor:pointer">×</button>
+    </div>
+    <p style="font-size:13px;color:#94a3b8;margin-bottom:12px">กดคัดลอกแล้วนำไปวางใน Excel หรือ Google Sheets</p>
+    <div style="background:rgba(0,0,0,0.3);border-radius:10px;padding:12px;max-height:200px;overflow:auto;margin-bottom:16px">
+      <pre style="font-size:11px;color:#94a3b8;white-space:pre-wrap;word-break:break-all;font-family:monospace" id="csvText"></pre>
+    </div>
+    <button class="btn-primary" onclick="copyCSV()" style="width:100%;padding:14px;font-size:16px" id="copyBtn">📋 คัดลอกข้อมูล</button>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = "ev-charging-logs";
+const SETTINGS_KEY = "ev-charging-settings";
+const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+
+let logs = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+let settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{"fuelPricePerLiter":39,"fuelKmPerLiter":19,"batteryCapacity":60.48}');
+let currentView = "dashboard";
+let filterYear = null;
+let filterMonth = null;
+let editingId = null;
+let formChargeType = "home";
+
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(logs)); }
+function saveSett() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+function fmt(n) { return n != null ? n.toLocaleString("th-TH", {maximumFractionDigits:2}) : "0"; }
+function fmtDate(d) { return new Date(d).toLocaleDateString("th-TH", {day:"numeric",month:"short",year:"2-digit"}); }
+
+function switchView(v) {
+  currentView = v;
+  document.querySelectorAll('.tab').forEach((t,i) => t.className = 'tab' + ((['dashboard','history','monthly'][i] === v) ? ' active' : ''));
+  render();
+}
+
+function render() {
+  renderFilters();
+  renderContent();
+}
+
+function renderFilters() {
+  const years = [...new Set(logs.map(l => new Date(l.date).getFullYear()))].sort((a,b) => b-a);
+  let h = '<div style="display:flex;gap:8px;flex-wrap:wrap">';
+  h += `<button class="btn-ghost${filterYear===null?' active':''}" onclick="setFilter(null)"style="padding:6px 14px;font-size:13px">ทั้งหมด</button>`;
+  years.forEach(y => {
+    h += `<button class="btn-ghost${filterYear===y?' active':''}" onclick="setFilter(${y})" style="padding:6px 14px;font-size:13px">${y+543}</button>`;
+  });
+  h += '</div>';
+  if (filterYear !== null && currentView !== 'monthly') {
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">';
+    h += `<button class="btn-ghost${filterMonth===null?' active':''}" onclick="setMonth(null)" style="padding:4px 10px;font-size:12px">ทั้งปี</button>`;
+    MONTHS.forEach((m,i) => {
+      h += `<button class="btn-ghost${filterMonth===i?' active':''}" onclick="setMonth(${i})" style="padding:4px 10px;font-size:12px">${m}</button>`;
+    });
+    h += '</div>';
+  }
+  document.getElementById('filters').innerHTML = h;
+}
+
+function setFilter(y) { filterYear = y; filterMonth = null; render(); }
+function setMonth(m) { filterMonth = m; render(); }
+
+function getFiltered() {
+  return [...logs].sort((a,b) => new Date(b.date)-new Date(a.date)).filter(l => {
+    const d = new Date(l.date);
+    if (filterYear !== null && d.getFullYear() !== filterYear) return false;
+    if (filterMonth !== null && d.getMonth() !== filterMonth) return false;
+    return true;
+  });
+}
+
+function renderContent() {
+  const fl = getFiltered();
+  const all = [...logs].sort((a,b) => new Date(b.date)-new Date(a.date));
+  const asc = [...logs].sort((a,b) => new Date(a.date)-new Date(b.date));
+  
+  const totalCost = fl.reduce((s,l) => s+l.cost, 0);
+  const totalKwh = fl.reduce((s,l) => s+l.kwh, 0);
+  const totalCharges = fl.filter(l => l.cost>0||l.kwh>0).length;
+  const maxMileage = all.length ? Math.max(...all.map(l=>l.mileage)) : 0;
+  const avgPerKwh = totalKwh>0 ? totalCost/totalKwh : 0;
+  const efficiency = maxMileage>0&&totalKwh>0 ? (totalKwh/maxMileage)*100 : 0;
+  
+  const hLogs = fl.filter(l=>l.chargeType==='home'&&(l.cost>0||l.kwh>0));
+  const dLogs = fl.filter(l=>l.chargeType==='dc'&&(l.cost>0||l.kwh>0));
+  const hCost = hLogs.reduce((s,l)=>s+l.cost,0);
+  const dCost = dLogs.reduce((s,l)=>s+l.cost,0);
+  const hKwh = hLogs.reduce((s,l)=>s+l.kwh,0);
+  const dKwh = dLogs.reduce((s,l)=>s+l.kwh,0);
+  const hPct = totalCharges>0 ? (hLogs.length/totalCharges)*100 : 0;
+  
+  const fuelPerKm = settings.fuelPricePerLiter/settings.fuelKmPerLiter;
+  const fuelTotal = maxMileage*fuelPerKm;
+  const saved = fuelTotal - totalCost;
+  
+  const first = asc.length ? new Date(asc[0].date) : new Date();
+  const last = asc.length ? new Date(asc[asc.length-1].date) : new Date();
+  const mDiff = Math.max(1, (last.getFullYear()-first.getFullYear())*12+last.getMonth()-first.getMonth() || 1);
+  const avgCostMo = totalCost/mDiff;
+  const avgKmMo = maxMileage/mDiff;
+
+  let h = '';
+  
+  if (currentView === 'dashboard') {
+    h = `<div class="fade-in">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+        <div class="card" style="padding:20px"><p style="font-size:12px;color:#64748b;margin-bottom:4px">ค่าชาร์จรวม</p><p style="font-size:24px;font-weight:700;color:#22c55e">฿${fmt(totalCost)}</p></div>
+        <div class="card" style="padding:20px"><p style="font-size:12px;color:#64748b;margin-bottom:4px">ไฟฟ้ารวม</p><p style="font-size:24px;font-weight:700;color:#f59e0b">${fmt(totalKwh)} <span style="font-size:13px;font-weight:400">kWh</span></p></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px">
+        <div class="card" style="padding:16px"><p style="font-size:11px;color:#64748b;margin-bottom:4px">ชาร์จทั้งหมด</p><p style="font-size:20px;font-weight:600;color:#fff">${totalCharges} <span style="font-size:12px;font-weight:400;color:#64748b">ครั้ง</span></p></div>
+        <div class="card" style="padding:16px"><p style="font-size:11px;color:#64748b;margin-bottom:4px">เฉลี่ย/kWh</p><p style="font-size:20px;font-weight:600;color:#fff">฿${fmt(avgPerKwh)}</p></div>
+        <div class="card" style="padding:16px"><p style="font-size:11px;color:#64748b;margin-bottom:4px">kWh/100กม.</p><p style="font-size:20px;font-weight:600;color:#fff">${fmt(efficiency)}</p></div>
+      </div>
+      <div class="card" style="padding:20px;margin-bottom:12px"><p style="font-size:12px;color:#64748b;margin-bottom:4px">ไมล์ล่าสุด</p><p style="font-size:22px;font-weight:700;color:#fff">${fmt(maxMileage)} <span style="font-size:13px;font-weight:400;color:#64748b">กม.</span></p></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+        <div class="card" style="padding:16px"><p style="font-size:11px;color:#64748b;margin-bottom:4px">ค่าชาร์จเฉลี่ย/เดือน</p><p style="font-size:20px;font-weight:600;color:#fff">฿${fmt(avgCostMo)}</p></div>
+        <div class="card" style="padding:16px"><p style="font-size:11px;color:#64748b;margin-bottom:4px">ระยะเฉลี่ย/เดือน</p><p style="font-size:20px;font-weight:600;color:#fff">${fmt(avgKmMo)} <span style="font-size:12px;font-weight:400;color:#64748b">กม.</span></p></div>
+      </div>
+      <div class="card" style="padding:20px;margin-bottom:12px">
+        <p style="font-size:13px;color:#64748b;margin-bottom:12px">ค่าชาร์จแยกประเภท</p>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px">
+          <div><p style="font-size:12px;color:#22c55e">🏠 ชาร์จบ้าน</p><p style="font-size:20px;font-weight:700;color:#22c55e">฿${fmt(hCost)}</p><p style="font-size:11px;color:#64748b">${fmt(hKwh)} kWh · ${hLogs.length} ครั้ง</p></div>
+          <div style="text-align:right"><p style="font-size:12px;color:#f59e0b">⚡ DC สาธารณะ</p><p style="font-size:20px;font-weight:700;color:#f59e0b">฿${fmt(dCost)}</p><p style="font-size:11px;color:#64748b">${fmt(dKwh)} kWh · ${dLogs.length} ครั้ง</p></div>
+        </div>
+        <div style="display:flex;border-radius:8px;overflow:hidden;height:12px">
+          <div style="width:${hPct}%;background:#22c55e"></div><div style="width:${100-hPct}%;background:#f59e0b"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#64748b;margin-top:6px"><span>${fmt(hPct)}%</span><span>${fmt(100-hPct)}%</span></div>
+      </div>
+      <div class="card" style="padding:20px;margin-bottom:12px;background:linear-gradient(135deg,rgba(239,68,68,0.08) 0%,rgba(255,255,255,0.02) 100%)">
+        <p style="font-size:13px;color:#64748b;margin-bottom:12px">⛽ เปรียบเทียบกับรถน้ำมัน</p>
+        <div style="display:flex;justify-content:space-between;margin-bottom:16px">
+          <div><p style="font-size:11px;color:#64748b">ถ้าเป็นรถน้ำมัน</p><p style="font-size:20px;font-weight:700;color:#ef4444">฿${fmt(fuelTotal)}</p></div>
+          <div style="text-align:right"><p style="font-size:11px;color:#64748b">EV จ่ายจริง</p><p style="font-size:20px;font-weight:700;color:#22c55e">฿${fmt(totalCost)}</p></div>
+        </div>
+        <div style="background:rgba(34,197,94,0.1);border-radius:12px;padding:16px;text-align:center">
+          <p style="font-size:12px;color:#64748b;margin-bottom:4px">💰 ประหยัดไปแล้ว</p>
+          <p style="font-size:28px;font-weight:700;color:#22c55e">฿${fmt(saved)}</p>
+        </div>
+        <p style="font-size:11px;color:#475569;margin-top:8px;text-align:center">คำนวณจากน้ำมัน ฿${settings.fuelPricePerLiter}/ลิตร อัตรา ${settings.fuelKmPerLiter} กม./ลิตร (แก้ไขได้ที่ ⚙️)</p>
+      </div>
+      <button onclick="openExport()" style="width:100%;padding:14px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:12px;color:#94a3b8;font-size:14px;cursor:pointer;font-family:Kanit">📊 ส่งออกข้อมูล</button>
+      ${totalCharges===0?'<div style="text-align:center;padding:48px 20px;color:#475569"><p style="font-size:40px;margin-bottom:12px">🔋</p><p style="font-size:15px">ยังไม่มีข้อมูล</p><p style="font-size:13px;margin-top:4px">กดปุ่ม "+ บันทึก" เพื่อเริ่มบันทึกการชาร์จ</p></div>':''}
+    </div>`;
+  }
+  
+  else if (currentView === 'history') {
+    if (fl.length === 0) {
+      h = '<div style="text-align:center;padding:48px 20px;color:#475569"><p>ไม่มีข้อมูลในช่วงนี้</p></div>';
+    } else {
+      h = '<div class="fade-in card" style="overflow:hidden">';
+      fl.forEach(log => {
+        const isHome = log.chargeType === 'home';
+        const icon = isHome ? '🏠' : '⚡';
+        const label = isHome ? 'ชาร์จบ้าน' : 'DC สาธารณะ';
+        const color = isHome ? '#22c55e' : '#f59e0b';
+        const bgColor = isHome ? 'rgba(34,197,94,0.15)' : 'rgba(245,158,11,0.15)';
+        
+        let batHtml = '';
+        if (log.batteryAfterLastCharge != null && log.batteryBeforeCharge != null) {
+          const drop = log.batteryAfterLastCharge - log.batteryBeforeCharge;
+          const idx = asc.findIndex(l => l.id === log.id);
+          const prev = idx > 0 ? asc[idx-1] : null;
+          const dist = prev ? log.mileage - prev.mileage : null;
+          const kmPct = (drop>0&&dist>0) ? dist/drop : null;
+          batHtml = `<div style="display:flex;gap:12px;font-size:12px;color:#64748b;margin-top:4px;flex-wrap:wrap">
+            <span>🔽 ${log.batteryAfterLastCharge}% → ${log.batteryBeforeCharge}%</span>
+            <span style="color:#f59e0b">ลด ${drop}%</span>
+            ${kmPct?`<span style="color:#22c55e">${fmt(kmPct)} กม./1%</span>`:''}
+          </div>`;
+        }
+        
+        h += `<div class="log-row" onclick="editLog('${log.id}')">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div style="flex:1">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                <span style="font-size:16px">${icon}</span>
+                <span style="font-size:14px;font-weight:500;color:#fff">${fmtDate(log.date)}</span>
+                <span style="font-size:11px;padding:2px 8px;border-radius:6px;background:${bgColor};color:${color}">${label}</span>
+              </div>
+              <div style="display:flex;gap:16px;font-size:13px;color:#94a3b8;flex-wrap:wrap">
+                <span>🔋 ${fmt(log.kwh)} kWh</span><span>📍 ${fmt(log.mileage)} กม.</span>
+              </div>
+              ${batHtml}
+              ${log.note?`<p style="font-size:12px;color:#64748b;margin-top:4px">📝 ${log.note}</p>`:''}
+            </div>
+            <div style="text-align:right">
+              <p style="font-size:16px;font-weight:600;color:#22c55e">฿${fmt(log.cost)}</p>
+              <button onclick="event.stopPropagation();deleteLog('${log.id}')" style="font-size:12px;color:#ef4444;background:none;border:none;cursor:pointer;margin-top:4px;font-family:Kanit">ลบ</button>
+            </div>
+          </div>
+        </div>`;
+      });
+      h += '</div>';
+    }
+  }
+  
+  else if (currentView === 'monthly') {
+    const ms = {};
+    fl.forEach(l => {
+      const m = new Date(l.date).getMonth();
+      if (!ms[m]) ms[m] = {cost:0,kwh:0,count:0,hCost:0,dCost:0};
+      ms[m].cost += l.cost; ms[m].kwh += l.kwh; ms[m].count++;
+      if (l.chargeType==='home') ms[m].hCost += l.cost; else ms[m].dCost += l.cost;
+    });
+    const maxC = Math.max(...Object.values(ms).map(v=>v.cost), 1);
+    
+    h = '<div class="fade-in"><div class="card" style="padding:20px;margin-bottom:12px"><p style="font-size:13px;color:#64748b;margin-bottom:16px">ค่าชาร์จรายเดือน (บาท)</p><div class="bar-chart">';
+    MONTHS.forEach((m,i) => {
+      const d = ms[i];
+      const ht = d ? (d.cost/maxC)*100 : 0;
+      h += `<div style="flex:1;display:flex;flex-direction:column;align-items:center;height:100%">
+        <div style="flex:1;display:flex;align-items:flex-end;width:100%">
+          <div class="bar" style="width:100%;height:${Math.max(ht,2)}%;background:${d?'linear-gradient(180deg,#22c55e 0%,#16a34a 100%)':'rgba(255,255,255,0.05)'}"></div>
+        </div><p style="font-size:10px;color:#64748b;margin-top:6px">${m.replace('.','')}</p></div>`;
+    });
+    h += '</div></div>';
+    
+    Object.keys(ms).sort((a,b)=>b-a).forEach(m => {
+      const d = ms[m];
+      h += `<div class="card" style="padding:16px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center">
+        <div><p style="font-size:15px;font-weight:600;color:#fff">${MONTHS[m]} ${filterYear?filterYear+543:''}</p>
+        <p style="font-size:12px;color:#64748b;margin-top:2px">${d.count} ครั้ง · ${fmt(d.kwh)} kWh</p>
+        <p style="font-size:11px;color:#475569;margin-top:2px">🏠 ฿${fmt(d.hCost)} · ⚡ ฿${fmt(d.dCost)}</p></div>
+        <p style="font-size:20px;font-weight:700;color:#22c55e">฿${fmt(d.cost)}</p></div></div>`;
+    });
+    if (Object.keys(ms).length === 0) h += '<div style="text-align:center;padding:48px 20px;color:#475569"><p>ไม่มีข้อมูลในปีนี้</p></div>';
+    h += '</div>';
+  }
+  
+  document.getElementById('content').innerHTML = h;
+}
+
+// Form
+function openForm() {
+  editingId = null;
+  formChargeType = 'home';
+  document.getElementById('fDate').value = new Date().toISOString().split('T')[0];
+  document.getElementById('fMileage').value = '';
+  document.getElementById('fKwh').value = '';
+  document.getElementById('fCost').value = '';
+  document.getElementById('fBatAfter').value = '';
+  document.getElementById('fBatBefore').value = '';
+  document.getElementById('fNote').value = '';
+  document.getElementById('batDrop').textContent = '';
+  document.getElementById('formTitle').textContent = '⚡ บันทึกการชาร์จ';
+  document.getElementById('submitBtn').textContent = '⚡ บันทึกการชาร์จ';
+  updateChargeTypeUI();
+  document.getElementById('formModal').classList.remove('hidden');
+}
+
+function closeForm() { document.getElementById('formModal').classList.add('hidden'); }
+
+function setChargeType(t) { formChargeType = t; updateChargeTypeUI(); }
+
+function updateChargeTypeUI() {
+  const h = document.getElementById('btnHome');
+  const d = document.getElementById('btnDC');
+  h.style.background = formChargeType==='home' ? '#22c55e22' : 'rgba(255,255,255,0.05)';
+  h.style.border = `1px solid ${formChargeType==='home' ? '#22c55e' : 'rgba(255,255,255,0.1)'}`;
+  h.style.color = formChargeType==='home' ? '#22c55e' : '#94a3b8';
+  d.style.background = formChargeType==='dc' ? '#f59e0b22' : 'rgba(255,255,255,0.05)';
+  d.style.border = `1px solid ${formChargeType==='dc' ? '#f59e0b' : 'rgba(255,255,255,0.1)'}`;
+  d.style.color = formChargeType==='dc' ? '#f59e0b' : '#94a3b8';
+}
+
+document.getElementById('fBatAfter').addEventListener('input', updateBatDrop);
+document.getElementById('fBatBefore').addEventListener('input', updateBatDrop);
+function updateBatDrop() {
+  const a = parseFloat(document.getElementById('fBatAfter').value);
+  const b = parseFloat(document.getElementById('fBatBefore').value);
+  if (!isNaN(a) && !isNaN(b)) {
+    document.getElementById('batDrop').textContent = `🔽 แบตลดไป ${a-b}%`;
+  } else {
+    document.getElementById('batDrop').textContent = '';
+  }
+}
+
+function submitForm() {
+  const mileage = parseFloat(document.getElementById('fMileage').value);
+  const kwh = parseFloat(document.getElementById('fKwh').value);
+  const cost = parseFloat(document.getElementById('fCost').value);
+  if (isNaN(mileage) || isNaN(kwh) || isNaN(cost)) return;
+  
+  const entry = {
+    id: editingId || Date.now().toString(),
+    date: document.getElementById('fDate').value,
+    mileage, kwh, cost,
+    chargeType: formChargeType,
+    batteryAfterLastCharge: document.getElementById('fBatAfter').value ? parseFloat(document.getElementById('fBatAfter').value) : null,
+    batteryBeforeCharge: document.getElementById('fBatBefore').value ? parseFloat(document.getElementById('fBatBefore').value) : null,
+    note: document.getElementById('fNote').value,
+  };
+  
+  if (editingId) {
+    logs = logs.map(l => l.id === editingId ? entry : l);
+  } else {
+    logs.push(entry);
+  }
+  save();
+  closeForm();
+  render();
+}
+
+function editLog(id) {
+  const log = logs.find(l => l.id === id);
+  if (!log) return;
+  editingId = id;
+  formChargeType = log.chargeType;
+  document.getElementById('fDate').value = log.date;
+  document.getElementById('fMileage').value = log.mileage;
+  document.getElementById('fKwh').value = log.kwh;
+  document.getElementById('fCost').value = log.cost;
+  document.getElementById('fBatAfter').value = log.batteryAfterLastCharge ?? '';
+  document.getElementById('fBatBefore').value = log.batteryBeforeCharge ?? '';
+  document.getElementById('fNote').value = log.note || '';
+  document.getElementById('formTitle').textContent = '✏️ แก้ไขข้อมูล';
+  document.getElementById('submitBtn').textContent = '💾 บันทึกการแก้ไข';
+  updateChargeTypeUI();
+  updateBatDrop();
+  document.getElementById('formModal').classList.remove('hidden');
+}
+
+function deleteLog(id) {
+  logs = logs.filter(l => l.id !== id);
+  save();
+  render();
+}
+
+// Settings
+function openSettings() {
+  document.getElementById('sFuel').value = settings.fuelPricePerLiter;
+  document.getElementById('sKmL').value = settings.fuelKmPerLiter;
+  document.getElementById('sBat').value = settings.batteryCapacity;
+  document.getElementById('settingsModal').classList.remove('hidden');
+}
+function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
+function saveSettings() {
+  settings.fuelPricePerLiter = parseFloat(document.getElementById('sFuel').value) || 39;
+  settings.fuelKmPerLiter = parseFloat(document.getElementById('sKmL').value) || 19;
+  settings.batteryCapacity = parseFloat(document.getElementById('sBat').value) || 60.48;
+  saveSett();
+  closeSettings();
+  render();
+}
+
+// Export
+function openExport() {
+  const sorted = [...logs].sort((a,b) => new Date(a.date)-new Date(b.date));
+  const headers = "วันที่\tประเภท\tเลขไมล์(กม.)\tkWh\tค่าชาร์จ(บาท)\t%หลังชาร์จครั้งก่อน\t%ก่อนชาร์จ\tแบตลด(%)\tกม.ต่อ1%\tหมายเหตุ";
+  const rows = sorted.map((l,i) => {
+    const prev = sorted[i-1];
+    const bd = (l.batteryAfterLastCharge!=null&&l.batteryBeforeCharge!=null) ? l.batteryAfterLastCharge-l.batteryBeforeCharge : '';
+    const km = prev ? l.mileage-prev.mileage : '';
+    const kp = (bd&&km) ? (km/bd).toFixed(2) : '';
+    const t = l.chargeType==='home'?'ชาร์จบ้าน':'DC สาธารณะ';
+    return `${l.date}\t${t}\t${l.mileage}\t${l.kwh}\t${l.cost}\t${l.batteryAfterLastCharge??''}\t${l.batteryBeforeCharge??''}\t${bd}\t${kp}\t${l.note||''}`;
+  });
+  document.getElementById('csvText').textContent = headers+'\n'+rows.join('\n');
+  document.getElementById('copyBtn').textContent = '📋 คัดลอกข้อมูล';
+  document.getElementById('exportModal').classList.remove('hidden');
+}
+function closeExport() { document.getElementById('exportModal').classList.add('hidden'); }
+async function copyCSV() {
+  try {
+    await navigator.clipboard.writeText(document.getElementById('csvText').textContent);
+    document.getElementById('copyBtn').textContent = 'คัดลอกแล้ว ✅';
+    setTimeout(() => document.getElementById('copyBtn').textContent = '📋 คัดลอกข้อมูล', 2000);
+  } catch(e) {
+    document.getElementById('copyBtn').textContent = 'ลองกดค้างที่ข้อความแล้ว Copy เอง';
+    setTimeout(() => document.getElementById('copyBtn').textContent = '📋 คัดลอกข้อมูล', 3000);
+  }
+}
+
+// Init
+render();
+</script>
+</body>
+</html>
